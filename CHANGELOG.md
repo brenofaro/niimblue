@@ -1,6 +1,10 @@
 # 2026.10.1
 
 * Fix label options not open on disconnected printer
+* Larger saved label cards with unobstructed, sharper previews.
+* Search saved labels by title.
+* Live result preview below the editor when the label uses variables.
+* Variable code help with examples and tips.
 
 # 2026.10.0
 

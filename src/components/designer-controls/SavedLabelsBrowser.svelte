@@ -11,6 +11,7 @@
     onItemExport: (index: number) => void;
     labels: ExportedLabelTemplate[];
     selectedIndex?: number;
+    search?: string;
     class?: string;
   }
 
@@ -21,19 +22,41 @@
     onItemExport,
     labels,
     selectedIndex = -1,
+    search = "",
   }: Props = $props();
 
   let deleteIndex = $state<number>(-1);
   let menuIndex = $state<number>(-1);
   let longPressTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const scaleDimensions = (preset: LabelProps): { width: number; height: number } => {
-    const scaleFactor = Math.min(100 / preset.size.width, 100 / preset.size.height);
+  /** Ignore case and accents when searching */
+  const normalize = (value: string) =>
+    value
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      .toLocaleLowerCase()
+      .trim();
 
-    return {
-      width: Math.round(preset.size.width * scaleFactor),
-      height: Math.round(preset.size.height * scaleFactor),
-    };
+  const matches = (item: ExportedLabelTemplate) => normalize(item.title ?? "").includes(normalize(search));
+
+  let noResults = $derived(labels.length > 0 && !labels.some(matches));
+
+  /** Height of the preview area in pixels */
+  const PREVIEW_HEIGHT = 112;
+
+  /** Keep label proportions: fill the card width, but do not exceed the preview area height */
+  const sheetStyle = ({ size }: LabelProps): string => {
+    const maxWidth = Math.round((PREVIEW_HEIGHT * size.width) / size.height);
+
+    return `width: min(100%, ${maxWidth}px); aspect-ratio: ${size.width} / ${size.height};`;
+  };
+
+  const onCardKeyDown = (e: KeyboardEvent, idx: number) => {
+    // ignore Tab and keys coming from the nested action buttons
+    if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+
+    e.preventDefault();
+    onItemClicked(idx);
   };
 
   const deleteConfirmed = (e: Event, idx: number) => {
@@ -80,62 +103,74 @@
   };
 </script>
 
-<div class="labels-browser border {className}">
-  <div class="labels-list overflow-y-auto d-flex p-2 gap-1 flex-wrap">
+<div class="labels-browser border rounded {className}">
+  <div class="labels-list overflow-y-auto p-2 gap-2">
     {#each labels as item, idx (item.id ?? item.timestamp)}
       <div
         role="button"
-        class="btn p-0 card-wrapper d-flex justify-content-center align-items-center {selectedIndex === idx
-          ? 'border-primary'
-          : ''}"
+        class="label-card border rounded flex-column {selectedIndex === idx ? 'selected border-primary' : ''}"
+        class:d-flex={matches(item)}
+        class:d-none={!matches(item)}
         tabindex="0"
+        aria-pressed={selectedIndex === idx}
         oncontextmenu={(e) => e.preventDefault()}
-        onkeydown={() => onItemClicked(idx)}
+        onkeydown={(e) => onCardKeyDown(e, idx)}
         onclick={() => onItemClicked(idx)}
         ontouchstart={(e) => startLongPress(e, idx)}
         ontouchend={cancelLongPress}
         ontouchmove={cancelLongPress}
         ontouchcancel={cancelLongPress}>
-        <div
-          class="card print-start-{item.label.printDirection} d-flex justify-content-center align-items-center"
-          style="width: {scaleDimensions(item.label).width}%; height: {scaleDimensions(item.label).height}%;">
+        <div class="preview d-flex justify-content-center align-items-center p-2" style="height: {PREVIEW_HEIGHT + 16}px;">
+          <div class="sheet print-start-{item.label.printDirection}" style={sheetStyle(item.label)}>
+            {#if item.thumbnailBase64}
+              <img class="thumbnail" src={item.thumbnailBase64} alt="thumbnail" />
+            {/if}
+          </div>
+        </div>
+
+        <div class="card-info d-flex align-items-center gap-1 border-top px-2 py-1">
+          <span class="title flex-grow-1 small" title={item.title}>{item.title}</span>
+
           {#if !browserInfo.isMobile}
-            <div class="buttons d-flex">
+            <div class="buttons d-flex flex-shrink-0">
               <button
-                class="btn text-primary-emphasis"
+                class="btn btn-sm text-primary-emphasis"
                 onclick={(e) => exportRequested(e, idx)}
                 title={$tr("params.saved_labels.save.json")}>
                 <MdIcon icon="download" />
               </button>
 
               {#if deleteIndex === idx}
-                <button class="remove btn text-danger-emphasis" onclick={(e) => deleteConfirmed(e, idx)}>
+                <button
+                  class="btn btn-sm btn-danger"
+                  onclick={(e) => deleteConfirmed(e, idx)}
+                  title={$tr("params.label.delete.confirm")}>
                   <MdIcon icon="delete" />
                 </button>
-                <button class="remove btn text-success" onclick={(e) => deleteRejected(e)}>
+                <button
+                  class="btn btn-sm text-success"
+                  onclick={(e) => deleteRejected(e)}
+                  title={$tr("params.label.delete.cancel")}>
                   <MdIcon icon="close" />
                 </button>
               {:else}
-                <button class="remove btn text-danger-emphasis" onclick={(e) => deleteRequested(e, idx)}>
+                <button
+                  class="btn btn-sm text-danger-emphasis"
+                  onclick={(e) => deleteRequested(e, idx)}
+                  title={$tr("params.label.delete")}>
                   <MdIcon icon="delete" />
                 </button>
               {/if}
             </div>
           {/if}
-
-          {#if item.thumbnailBase64}
-            <img class="thumbnail" src={item.thumbnailBase64} alt="thumbnail" />
-          {/if}
-
-          {#if item.title}
-            <span class="label p-1">
-              {item.title}
-            </span>
-          {/if}
         </div>
       </div>
     {/each}
   </div>
+
+  {#if noResults}
+    <div class="no-results text-secondary">{$tr("params.saved_labels.search.empty")}</div>
+  {/if}
 
   {#if browserInfo.isMobile && menuIndex >= 0}
     <div class="popup-layer">
@@ -170,59 +205,85 @@
 <style>
   .labels-browser {
     max-width: 100%;
-    min-height: 96px;
-    max-height: 200px;
     position: relative;
     overflow: hidden;
   }
 
   .labels-list {
-    width: 100%;
-    height: 100%;
-    max-height: 200px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    align-content: start;
+    min-height: 200px;
+    /* fill the screen, leaving room for the rest of the dialog */
+    max-height: max(200px, calc(100vh - 340px));
   }
 
-  .card-wrapper {
-    width: 96px;
-    height: 96px;
+  @media (max-width: 576px) {
+    .labels-list {
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    }
   }
 
-  .card {
-    background-color: white;
-    position: relative;
-  }
-
-  .card > .buttons {
+  .no-results {
     position: absolute;
-    top: 0;
-    right: 0;
-    z-index: 2;
+    top: 1rem;
+    width: 100%;
+    text-align: center;
   }
 
-  .card > .buttons > button {
-    padding: 0;
-    line-height: 100%;
+  .label-card {
+    min-width: 0;
+    overflow: hidden;
+    cursor: pointer;
   }
 
-  .card > .label {
-    background-color: rgba(255, 255, 255, 0.8);
-    color: black;
-    border-radius: 8px;
-    z-index: 1;
+  .label-card:hover {
+    background-color: var(--bs-tertiary-bg);
   }
 
-  .card.print-start-left {
+  .label-card.selected {
+    box-shadow: 0 0 0 2px var(--bs-primary);
+  }
+
+  .preview {
+    background-color: var(--bs-secondary-bg);
+  }
+
+  .sheet {
+    background-color: white;
+  }
+
+  .sheet.print-start-left {
     border-left: 2px solid #ff4646;
   }
 
-  .card.print-start-top {
+  .sheet.print-start-top {
     border-top: 2px solid #ff4646;
   }
 
-  .card .thumbnail {
+  .thumbnail {
+    display: block;
     width: 100%;
     height: 100%;
-    position: absolute;
+  }
+
+  .card-info {
+    flex-grow: 1;
+    min-height: 48px;
+  }
+
+  .title {
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .buttons > button {
+    padding: 2px 4px;
   }
 
   .popup-layer {

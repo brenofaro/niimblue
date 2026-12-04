@@ -1,4 +1,5 @@
 import * as fabric from "fabric";
+import { csvParse } from "d3-dsv";
 import dayjs, { ManipulateType } from "dayjs";
 import Barcode from "$/fabric-object/barcode";
 import QRCode from "$/fabric-object/qrcode";
@@ -6,7 +7,7 @@ import { TextboxExt } from "$/fabric-object/textbox-ext";
 
 const VARIABLE_TEMPLATE_RX = /{\s*(\$?\w+)(?:([+-])(\d+)([yMwdhms]))?\s*(?:\|\s*(.*?)\s*)?}/g;
 
-type Variables = Record<string, string>;
+export type Variables = Record<string, string>;
 
 const DATE_DURATION_UNITS: Record<string, ManipulateType> = {
   y: "year",
@@ -69,6 +70,32 @@ const preprocessVariables = (variables?: Variables): Variables | undefined => {
     resolved[key] = preprocessString(value, variables);
   }
   return resolved;
+};
+
+/** Replace text templates in a single string, the same way it is done before printing. */
+export const resolveTemplate = (input: string, variables?: Variables): string => {
+  return preprocessString(input, preprocessVariables(variables));
+};
+
+/** Values of the first CSV row which is going to be printed */
+export const firstCsvRow = (csv: string): Variables | undefined => {
+  const row = csvParse(csv).find((r) => r["$times"] !== "0");
+
+  if (!row) {
+    return undefined;
+  }
+
+  return Object.fromEntries(Object.entries(row).map(([k, v]) => [k, (v ?? "").replaceAll("\\n", "\n")]));
+};
+
+/** Whether some canvas object text contains templates */
+export const hasTemplates = (canvas: fabric.Canvas): boolean => {
+  return canvas.getObjects().some((obj) => {
+    if (obj instanceof fabric.IText || obj instanceof QRCode || obj instanceof Barcode) {
+      return (obj.text ?? "").search(VARIABLE_TEMPLATE_RX) !== -1;
+    }
+    return false;
+  });
 };
 
 /** Replace text templates in some canvas objects. */

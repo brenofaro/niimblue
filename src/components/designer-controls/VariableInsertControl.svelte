@@ -1,33 +1,16 @@
 <script lang="ts">
-  import * as fabric from "fabric";
   import { tr } from "$/utils/i18n";
-  import QRCode from "$/fabric-object/qrcode";
-  import Barcode from "$/fabric-object/barcode";
   import MdIcon from "$/components/basic/MdIcon.svelte";
 
   interface Props {
-    selectedObject: fabric.FabricObject;
-    valueUpdated: () => void;
+    onInsert: (value: string) => void;
+    onHelpRequested: () => void;
   }
 
-  let { selectedObject, valueUpdated }: Props = $props();
+  let { onInsert, onHelpRequested }: Props = $props();
 
   const insertDateTime = (format?: string) => {
-    let value = "{dt}";
-    if (format) {
-      value = `{dt|${format}}`;
-    }
-
-    if (selectedObject instanceof fabric.IText) {
-      selectedObject.exitEditing();
-      selectedObject.set({ text: `${selectedObject.text}${value}` });
-    } else if (selectedObject instanceof QRCode) {
-      selectedObject.set({ text: `${selectedObject.text}${value}` });
-    } else if (selectedObject instanceof Barcode) {
-      selectedObject.set({ text: `${selectedObject.text}${value}` });
-    }
-
-    valueUpdated();
+    onInsert(format ? `{dt|${format}}` : "{dt}");
   };
 </script>
 
@@ -51,5 +34,10 @@
         {$tr("params.variables.insert.time")}
       </button>
     </div>
+
+    <button class="btn btn-sm btn-outline-secondary w-100 mt-1" onclick={onHelpRequested}>
+      <MdIcon icon="help" />
+      {$tr("params.variables.help.title")}
+    </button>
   </div>
 </div>

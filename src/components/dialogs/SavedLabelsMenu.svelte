@@ -30,6 +30,7 @@
   let savedLabels = $state<ExportedLabelTemplate[]>([]);
   let selectedIndex = $state<number>(-1);
   let title = $state<string>("");
+  let search = $state<string>("");
   let usedSpace = $state<number>(0);
   let customDefaultTemplate = $state<boolean>(LocalStoragePersistence.hasCustomDefaultTemplate());
   let isStandalone = Utils.getAvailableTransports().capacitorBle;
@@ -308,7 +309,7 @@
   });
 </script>
 
-<AppModal title={$tr("params.saved_labels.menu_title")} {onClose} bind:this={modalRef} size="lg">
+<AppModal title={$tr("params.saved_labels.menu_title")} {onClose} bind:this={modalRef} size="xl">
   <div class="mb-1">
     {usedSpace}
     {$tr("params.saved_labels.kb_used")}
@@ -373,8 +374,19 @@
     </div>
   </div>
 
+  <div class="input-group input-group-sm mb-1">
+    <span class="input-group-text"><MdIcon icon="search" /></span>
+    <input
+      class="form-control"
+      type="search"
+      placeholder={$tr("params.saved_labels.search")}
+      aria-label={$tr("params.saved_labels.search")}
+      bind:value={search} />
+  </div>
+
   <SavedLabelsBrowser
     class="mb-1"
+    {search}
     {selectedIndex}
     labels={savedLabels}
     onItemClicked={onLabelSelected}

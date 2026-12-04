@@ -32,6 +32,8 @@
   import QrCodeParamsPanel from "$/components/designer-controls/QRCodeParamsControls.svelte";
   import TextParamsControls from "$/components/designer-controls/TextParamsControls.svelte";
   import VariableInsertControl from "$/components/designer-controls/VariableInsertControl.svelte";
+  import LivePreview from "$/components/designer-controls/LivePreview.svelte";
+  import VariableHelp from "$/components/dialogs/VariableHelp.svelte";
   import { DEFAULT_LABEL_PROPS, GRID_SIZE, OBJECT_DEFAULTS } from "$/defaults";
   import { LabelDesignerUtils } from "$/utils/label_designer_utils";
   import SavedLabelsMenu from "$/components/dialogs/SavedLabelsMenu.svelte";
@@ -40,7 +42,15 @@
   import { CanvasUtils } from "$/utils/canvas_utils";
   import { appConfirm } from "$/stores/confirm";
 
-  type DialogName = "none" | "preview" | "label_props" | "saved_labels" | "csv_props" | "icon_picker" | "object_picker";
+  type DialogName =
+    | "none"
+    | "preview"
+    | "label_props"
+    | "saved_labels"
+    | "csv_props"
+    | "icon_picker"
+    | "object_picker"
+    | "variable_help";
 
   let htmlCanvas: HTMLCanvasElement;
   let currentDialog = $state<DialogName>("none");
@@ -54,7 +64,8 @@
   let csvEnabled = $state<boolean>(false);
   let windowWidth = $state<number>(0);
   let undoState = $state<UndoState>({ undoDisabled: false, redoDisabled: false });
-  let zoomText = $state<string>("100%");
+  let zoom = $state<number>(1);
+  let zoomText = $derived(Math.round(zoom * 100) + "%");
   let hasUnsavedChanges = $state<boolean>(false);
 
   const undo = new UndoRedo();
@@ -254,6 +265,20 @@
     editRevision++;
   };
 
+  const insertVariable = (value: string) => {
+    if (
+      selectedObject instanceof fabric.IText ||
+      selectedObject instanceof QRCode ||
+      selectedObject instanceof Barcode
+    ) {
+      if (selectedObject instanceof fabric.IText) {
+        selectedObject.exitEditing();
+      }
+      selectedObject.set({ text: `${selectedObject.text}${value}` });
+      controlValueUpdated();
+    }
+  };
+
   const getCanvasForPreview = (): FabricJson => {
     return fabricCanvas!.toJSON();
   };
@@ -377,7 +402,7 @@
     });
     fabricCanvas.setLabelProps(labelProps);
     fabricCanvas.onZoomChange = (z) => {
-      zoomText = Math.round(z * 100) + "%";
+      zoom = z;
     };
     fabricCanvas.setGridEnabled(!!$appConfig.gridEnabled);
 
@@ -541,6 +566,10 @@
     </div>
   </div>
 
+  {#if fabricCanvas}
+    <LivePreview canvas={fabricCanvas} {labelProps} {csvEnabled} csvData={$csvData.data} {zoom} />
+  {/if}
+
   <div class="row mb-1">
     <div class="col d-flex justify-content-center">
       <div class="toolbar d-flex flex-wrap gap-1 justify-content-center align-items-center">
@@ -659,7 +688,7 @@
         {/if}
 
         {#if selectedObject instanceof fabric.IText || selectedObject instanceof QRCode || selectedObject instanceof Barcode}
-          <VariableInsertControl {selectedObject} valueUpdated={controlValueUpdated} />
+          <VariableInsertControl onInsert={insertVariable} onHelpRequested={() => (currentDialog = "variable_help")} />
         {/if}
       </div>
     </div>
@@ -698,6 +727,12 @@
       {labelProps}
       {zplImageReady}
       {pdfImageReady} />
+  {:else if currentDialog === "variable_help"}
+    <VariableHelp
+      onClose={() => (currentDialog = "none")}
+      onInsert={insertVariable}
+      {csvEnabled}
+      csvData={$csvData.data} />
   {/if}
 </div>
 

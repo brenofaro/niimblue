@@ -91,7 +91,7 @@ export const OBJECT_DEFAULTS_TEXT = {
 } as fabric.TextboxProps;
 
 /** Scale image to this height when making a label thumbnail */
-export const THUMBNAIL_HEIGHT = 48;
+export const THUMBNAIL_HEIGHT = 112;
 
 /** Generate thumbnail in jpeg format with this quality */
 export const THUMBNAIL_QUALITY = 0.7;
